@@ -1,166 +1,168 @@
-# Architecture --- Financeiro para Autônomos (MVP)
+# Architecture --- Freelancer Finance (MVP)
 
-Este documento descreve o **High Level Design (HLD)** do produto
-**Financeiro para Autônomos/Freelancers**, no formato **monólito
-modular** (NestJS) dentro de um **monorepo**.
-
-------------------------------------------------------------------------
-
-## 1) Objetivos Arquiteturais
-
--   **Velocidade de entrega (solo dev)** com estrutura escalável
--   **Consistência de regras financeiras** (lucro, caixa vs competência,
-    reserva de impostos)
--   **Baixa complexidade operacional** (evitar microserviços no MVP)
--   **Evolução incremental** para integrações (Open Banking, NFS-e) no
-    futuro
+This document describes the **High Level Design (HLD)** of the
+Freelancer Finance product, built as a **modular monolith (NestJS)**
+inside a **monorepo** structure.
 
 ------------------------------------------------------------------------
 
-## 2) Visão de Alto Nível
+## 1) Architectural Goals
 
-### 2.1 Monorepo
+-   **Fast delivery (solo developer)** with scalable structure
+-   **Financial consistency** (profit calculation, cash vs competence,
+    tax reserve)
+-   **Low operational complexity** (no microservices in MVP)
+-   **Incremental evolution** toward integrations (Open Banking,
+    invoicing, etc.)
+
+------------------------------------------------------------------------
+
+## 2) High-Level Overview
+
+### 2.1 Monorepo Structure
 
     /apps
       /backend   (NestJS API)
-      /frontend  (Web/PWA)
+      /frontend  (Web / PWA)
     /docs
     /infra
 
-### 2.2 Componentes
+### 2.2 System Components
 
--   **Frontend** (Web/PWA): dashboard, lançamentos, cobranças, agenda,
-    impostos, relatórios
--   **Backend** (API REST): auth, core financeiro, billing, relatórios,
-    importação
--   **PostgreSQL**: dados transacionais
--   **Object Storage (S3/compatível)**: anexos (recibos, comprovantes)
--   **(Opcional Fase 2) Redis + Queue**: notificações e jobs (e.g.,
-    lembretes, importação assíncrona)
+-   **Frontend (Web/PWA)**: dashboard, transactions, invoices, schedule,
+    taxes, reports
+-   **Backend (REST API)**: authentication, financial core, billing,
+    reporting, imports
+-   **PostgreSQL**: transactional database
+-   **Object Storage (S3-compatible)**: attachments (receipts, invoices)
+-   **(Phase 2 Optional) Redis + Queue**: background jobs
+    (notifications, imports)
 
 ------------------------------------------------------------------------
 
-## 3) Arquitetura do Backend (Monólito Modular)
+## 3) Backend Architecture (Modular Monolith)
 
-### 3.1 Organização por Domínio
+### 3.1 Domain-Based Modules
 
--   `auth` --- cadastro/login/refresh/logout
--   `users` --- perfil básico
+-   `auth` --- register, login, refresh, logout
+-   `users` --- profile management
 -   `finance` --- transactions, categories, accounts
--   `clients` --- clientes
--   `projects` --- projetos
--   `billing` --- invoices, payments
--   `schedule` --- a receber/a pagar (agregação)
--   `tax` --- tax rule e reserva
--   `reporting` --- agregações e relatórios
--   `imports` --- importação CSV e regras simples
--   `attachments` --- upload e vínculo de arquivos
+-   `clients` --- client management
+-   `projects` --- project tracking
+-   `billing` --- invoices and payments
+-   `schedule` --- payable/receivable aggregation
+-   `tax` --- tax rules and reserves
+-   `reporting` --- aggregations and reports
+-   `imports` --- CSV import
+-   `attachments` --- file uploads
 
-### 3.2 Estrutura interna sugerida (por módulo)
+### 3.2 Internal Module Structure
 
--   `controller` --- endpoints HTTP (thin controllers)
--   `service` --- regras de negócio
--   `repository` --- acesso ao Prisma/DB encapsulado
--   `dto`/`schemas` --- validação e contratos
--   `tests` --- unit/integration mínimos
+Each module should contain:
 
-------------------------------------------------------------------------
-
-## 4) Fluxos Principais
-
-### 4.1 Registrar Transação (Receita/Despesa)
-
-1.  FE envia `POST /transactions`
-2.  API valida payload (DTO/schema)
-3.  Persiste em `Transaction`
-4.  Retorna `id`
-5.  Dashboard e relatórios usam agregações por período
-
-### 4.2 Criar Cobrança e Marcar Pagamento
-
-1.  FE cria cobrança `POST /invoices`
-2.  API cria `Invoice` + `InvoiceItem(s)`
-3.  Quando usuário registra pagamento: `POST /invoices/{id}/payments`
-4.  API cria `InvoicePayment`
-5.  **Se `createTransaction=true`**, API cria
-    `Transaction (INCOME, PAID)` associada a cliente/projeto
-6.  Se `tax.autoReserve=true`, gera reserva (ver fluxo 4.3)
-
-### 4.3 Reserva Automática de Impostos
-
-1.  Usuário marca receita como **PAID** (ou via pagamento da fatura)
-2.  API calcula `reserve = amount * percentage`
-3.  Reserva é aplicada como:
-    -   **(MVP simples)**: evento contábil lógico (agregado no
-        reporting), e/ou
-    -   **(MVP completo)**: transação interna tipo `TAX_RESERVE` ou
-        `TRANSFER` para conta "Impostos"
-
-> Recomendação MVP: persistir **TaxReserveEntry** (tabela leve) para
-> auditoria e relatórios.
-
-### 4.4 Agenda (A pagar / A receber)
-
-Agrega: - `Invoices` com status `OPEN/OVERDUE` - `Transactions`
-`PENDING` (INCOME e EXPENSE) e retorna por data entre `from/to`.
+-   `controller` --- HTTP endpoints
+-   `service` --- business logic
+-   `repository` --- database access (Prisma)
+-   `dto` / `schemas` --- validation and contracts
+-   `tests` --- unit/integration tests
 
 ------------------------------------------------------------------------
 
-## 5) Dados e Consistência
+## 4) Core Business Flows
 
-### 5.1 Fonte de Verdade
+### 4.1 Create Transaction
 
--   PostgreSQL é o **source of truth** para transações e cobranças.
--   Relatórios devem ser **determinísticos** por filtros de período e
-    modo (caixa/competência).
+1.  Frontend sends `POST /transactions`
+2.  API validates payload
+3.  Transaction is persisted
+4.  Dashboard and reports use aggregated data
 
-### 5.2 Caixa vs Competência
+### 4.2 Invoice Payment Flow
 
--   `date` (caixa): quando pagou/recebeu
--   `competenceDate` (competência): mês de referência (opcional)
--   No MVP:
-    -   Dashboard padrão em **caixa**
-    -   Relatórios podem alternar caixa/competência
+1.  User creates invoice (`POST /invoices`)
+2.  Invoice and items are persisted
+3.  User registers payment (`POST /invoices/{id}/payments`)
+4.  Payment record is created
+5.  If `createTransaction=true`, a PAID INCOME transaction is generated
+6.  If tax auto-reserve is enabled, reserve entry is generated
+
+### 4.3 Automatic Tax Reserve
+
+1.  Revenue marked as PAID
+2.  System calculates `reserve = amount * percentage`
+3.  Reserve recorded via `TaxReserveEntry`
+4.  Reporting reflects reserved balance
+
+### 4.4 Financial Schedule
+
+Aggregates:
+
+-   Open/Overdue invoices
+-   Pending income transactions
+-   Pending expense transactions
+
+Filtered by date range.
 
 ------------------------------------------------------------------------
 
-## 6) Segurança
+## 5) Data Consistency
 
--   JWT Access + Refresh
--   Hash seguro de senha (argon2/bcrypt)
--   Rate limit em login e endpoints sensíveis
--   Validação global (DTO/schema)
--   Logs sem dados sensíveis
--   Armazenamento de anexos com URLs expiráveis (presigned) quando
-    possível
+### 5.1 Source of Truth
+
+PostgreSQL is the single source of truth for financial data.
+
+### 5.2 Cash vs Competence
+
+-   `date` = cash basis
+-   `competenceDate` = accrual basis
+
+MVP default reporting mode: **cash basis**.
 
 ------------------------------------------------------------------------
 
-## 7) Observabilidade (mínimo)
+## 6) Security
+
+-   JWT Access + Refresh tokens
+-   Password hashing (argon2/bcrypt)
+-   Global validation
+-   Rate limiting for auth endpoints
+-   Secure attachment storage
+
+------------------------------------------------------------------------
+
+## 7) Observability
 
 -   `GET /health`
--   Request id (correlation id)
--   Logs estruturados (level, requestId, userId)
--   Métricas simples (Fase 2): latência, erros, jobs
+-   Structured logging
+-   Correlation/request ID
+-   Basic metrics (Phase 2)
 
 ------------------------------------------------------------------------
 
-## 8) Deploy e Ambientes
+## 8) Deployment Strategy
 
--   **Local**: docker-compose (Postgres)
--   **Staging**: ambiente de validação
--   **Production**: deploy com migrações controladas
+Environments:
 
-Pipeline sugerido: 1. Build 2. Test 3. Migrate 4. Deploy 5. Smoke test
+-   Local (docker-compose)
+-   Staging
+-   Production
+
+Pipeline:
+
+1.  Build
+2.  Test
+3.  Run migrations
+4.  Deploy
+5.  Smoke test
 
 ------------------------------------------------------------------------
 
-## 9) Evolução (Fase 2+)
+## 9) Future Evolution
 
--   Jobs/Queue: lembretes, importação assíncrona, reprocessamento
--   Integrações: Open Banking, gateways de pagamento, emissão fiscal
-    (NFS-e)
--   Multi-tenant (Workspace) e permissões
--   App mobile nativo (se necessário)
+-   Open Banking integration
+-   Invoice automation
+-   Multi-tenant workspace
+-   Background jobs
+-   Native mobile app
 
 ------------------------------------------------------------------------

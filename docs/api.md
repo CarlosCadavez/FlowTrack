@@ -1,69 +1,40 @@
-# API --- Financeiro para Autônomos (MVP)
+# API --- Freelancer Finance (MVP)
 
-Este documento descreve a **API REST** do MVP (NestJS + PostgreSQL +
-Prisma), incluindo convenções, autenticação, recursos e exemplos.
+This document describes the REST API specification for the MVP.
+
+Base URL: `http://localhost:3000/api/v1`
 
 ------------------------------------------------------------------------
 
-## 1) Convenções
+## Conventions
 
-### Base URL
+-   JSON requests/responses
+-   Monetary values in `amountCents` (integer)
+-   Dates in ISO-8601 format
+-   Pagination: `page`, `pageSize`
+-   Sorting: `sortBy`, `sortDir`
 
--   **Local:** `http://localhost:3000/api/v1`
+------------------------------------------------------------------------
 
-### Formato
-
--   Request/response em **JSON**
--   Upload: `multipart/form-data`
-
-### Datas
-
--   ISO-8601
--   `date`: data de caixa (pagamento/recebimento)
--   `competenceDate`: data de competência (opcional)
-
-### Valores
-
--   **Padrão:** `amountCents` (inteiro, centavos)
-
-### Paginação
-
--   Query: `page`, `pageSize`
--   Resposta: `meta`
-
-``` json
-{
-  "data": [],
-  "meta": { "page": 1, "pageSize": 20, "total": 0 }
-}
-```
-
-### Ordenação
-
--   `sortBy`, `sortDir` (`asc|desc`)
-
-### Padrão de Erros
+## Error Format
 
 ``` json
 {
   "error": {
     "code": "VALIDATION_ERROR",
-    "message": "Invalid payload",
-    "details": [{ "field": "email", "message": "Invalid email" }]
+    "message": "Invalid payload"
   }
 }
 ```
 
-Códigos comuns: - `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`,
-`NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL_ERROR`
+Common codes: - VALIDATION_ERROR - UNAUTHORIZED - NOT_FOUND - CONFLICT -
+INTERNAL_ERROR
 
 ------------------------------------------------------------------------
 
-## 2) Health
+## Health
 
-### GET `/health`
-
-**200**
+GET `/health`
 
 ``` json
 { "status": "ok" }
@@ -71,472 +42,75 @@ Códigos comuns: - `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`,
 
 ------------------------------------------------------------------------
 
-## 3) Auth
+## Authentication
 
-### POST `/auth/register`
+POST `/auth/register` POST `/auth/login` POST `/auth/refresh` POST
+`/auth/logout`
 
-**Body**
+All secured endpoints require:
 
-``` json
-{ "name": "Ana", "email": "ana@email.com", "password": "********" }
-```
-
-**201**
-
-``` json
-{ "user": { "id": "usr_123", "name": "Ana", "email": "ana@email.com" } }
-```
-
-### POST `/auth/login`
-
-**Body**
-
-``` json
-{ "email": "ana@email.com", "password": "********" }
-```
-
-**200**
-
-``` json
-{
-  "accessToken": "jwt...",
-  "refreshToken": "jwt...",
-  "user": { "id": "usr_123", "name": "Ana", "email": "ana@email.com" }
-}
-```
-
-### POST `/auth/refresh`
-
-**Body**
-
-``` json
-{ "refreshToken": "jwt..." }
-```
-
-**200**
-
-``` json
-{ "accessToken": "jwt..." }
-```
-
-### POST `/auth/logout`
-
-**Body**
-
-``` json
-{ "refreshToken": "jwt..." }
-```
-
-**204**
+Authorization: Bearer `<accessToken>`{=html}
 
 ------------------------------------------------------------------------
 
-## 4) Categories
+## Categories
 
-### GET `/categories?type=INCOME|EXPENSE`
-
-**200**
-
-``` json
-{
-  "data": [
-    { "id": "cat_1", "name": "Serviços", "type": "INCOME", "isDefault": true }
-  ]
-}
-```
-
-### POST `/categories`
-
-**Body**
-
-``` json
-{ "name": "Software", "type": "EXPENSE" }
-```
-
-**201**
-
-``` json
-{ "id": "cat_2", "name": "Software", "type": "EXPENSE", "isDefault": false }
-```
-
-### PATCH `/categories/{id}`
-
-**Body**
-
-``` json
-{ "name": "Ferramentas e Software" }
-```
-
-### DELETE `/categories/{id}`
-
-**204**
+GET `/categories` POST `/categories` PATCH `/categories/{id}` DELETE
+`/categories/{id}`
 
 ------------------------------------------------------------------------
 
-## 5) Accounts
+## Accounts
 
-### GET `/accounts`
-
-**200**
-
-``` json
-{
-  "data": [
-    { "id": "acc_1", "name": "Banco", "type": "BANK", "initialBalanceCents": 0 }
-  ]
-}
-```
-
-### POST `/accounts`
-
-**Body**
-
-``` json
-{ "name": "Cartão Nubank", "type": "CARD", "initialBalanceCents": 0 }
-```
-
-### PATCH `/accounts/{id}`
-
-### DELETE `/accounts/{id}`
+GET `/accounts` POST `/accounts` PATCH `/accounts/{id}` DELETE
+`/accounts/{id}`
 
 ------------------------------------------------------------------------
 
-## 6) Clients
+## Clients
 
-### GET `/clients?q=...`
-
-**200**
-
-``` json
-{
-  "data": [
-    { "id": "cli_1", "name": "Empresa X", "email": "financeiro@x.com", "phone": "+55..." }
-  ]
-}
-```
-
-### POST `/clients`
-
-**Body**
-
-``` json
-{ "name": "Empresa X", "email": "financeiro@x.com", "phone": "+55..." }
-```
-
-### GET `/clients/{id}?from=YYYY-MM-DD&to=YYYY-MM-DD`
-
-**200**
-
-``` json
-{
-  "id": "cli_1",
-  "name": "Empresa X",
-  "summary": { "billedCents": 250000, "receivedCents": 200000, "openCents": 50000 }
-}
-```
-
-### PATCH `/clients/{id}`
-
-### DELETE `/clients/{id}`
+GET `/clients` POST `/clients` GET `/clients/{id}` PATCH `/clients/{id}`
+DELETE `/clients/{id}`
 
 ------------------------------------------------------------------------
 
-## 7) Projects
+## Projects
 
-### GET `/projects?clientId=...`
-
-### POST `/projects`
-
-**Body**
-
-``` json
-{ "clientId": "cli_1", "name": "Site novo", "status": "ACTIVE", "budgetCents": 300000 }
-```
-
-### GET `/projects/{id}`
-
-**200**
-
-``` json
-{
-  "id": "prj_1",
-  "name": "Site novo",
-  "clientId": "cli_1",
-  "status": "ACTIVE",
-  "profit": { "incomeCents": 250000, "expenseCents": 80000, "profitCents": 170000 }
-}
-```
-
-### PATCH `/projects/{id}`
-
-### DELETE `/projects/{id}`
+GET `/projects` POST `/projects` GET `/projects/{id}` PATCH
+`/projects/{id}` DELETE `/projects/{id}`
 
 ------------------------------------------------------------------------
 
-## 8) Transactions (Core)
+## Transactions
 
-Enums: - `type`: `INCOME | EXPENSE | TRANSFER` - `status`:
-`PENDING | PAID`
+GET `/transactions` POST `/transactions` PATCH `/transactions/{id}`
+DELETE `/transactions/{id}`
 
-### GET `/transactions`
-
-Query: - `from`, `to`, `type`, `status`, `accountId`, `categoryId`,
-`clientId`, `projectId`, `q` - `page`, `pageSize`, `sortBy`, `sortDir`
-
-**200**
-
-``` json
-{
-  "data": [
-    {
-      "id": "txn_1",
-      "type": "INCOME",
-      "status": "PAID",
-      "amountCents": 150000,
-      "date": "2026-02-05",
-      "competenceDate": "2026-02-01",
-      "description": "Consultoria",
-      "accountId": "acc_1",
-      "categoryId": "cat_1",
-      "clientId": "cli_1",
-      "projectId": "prj_1",
-      "attachments": []
-    }
-  ],
-  "meta": { "page": 1, "pageSize": 20, "total": 1 }
-}
-```
-
-### POST `/transactions`
-
-**Body**
-
-``` json
-{
-  "type": "EXPENSE",
-  "status": "PAID",
-  "amountCents": 3990,
-  "date": "2026-02-10",
-  "categoryId": "cat_2",
-  "accountId": "acc_1",
-  "description": "Figma",
-  "clientId": null,
-  "projectId": null,
-  "competenceDate": "2026-02-01"
-}
-```
-
-**201**
-
-``` json
-{ "id": "txn_2" }
-```
-
-### PATCH `/transactions/{id}`
-
-### DELETE `/transactions/{id}` (**204**)
+Enums: - type: INCOME \| EXPENSE \| TRANSFER - status: PENDING \| PAID
 
 ------------------------------------------------------------------------
 
-## 9) Attachments
+## Invoices
 
-### POST `/attachments`
+GET `/invoices` POST `/invoices` GET `/invoices/{id}` PATCH
+`/invoices/{id}` DELETE `/invoices/{id}`
 
-Upload (recibo/comprovante).
+POST `/invoices/{id}/payments`
 
-**Content-Type:** `multipart/form-data`
-
-Campos: - `file` - `ownerType`:
-`TRANSACTION | INVOICE_PAYMENT | INVOICE` - `ownerId`
-
-**201**
-
-``` json
-{
-  "id": "att_1",
-  "url": "https://storage/...",
-  "mimeType": "image/jpeg",
-  "sizeBytes": 123456
-}
-```
+Status: - OPEN - PAID - OVERDUE - PARTIAL
 
 ------------------------------------------------------------------------
 
-## 10) Invoices (Cobranças)
+## Tax
 
-Enums: - `status`: `OPEN | PAID | OVERDUE | PARTIAL`
-
-### GET `/invoices?status=...&clientId=...&from=...&to=...`
-
-**200**
-
-``` json
-{
-  "data": [
-    { "id": "inv_1", "clientId": "cli_1", "totalCents": 150000, "dueDate": "2026-02-15", "status": "OPEN" }
-  ]
-}
-```
-
-### POST `/invoices`
-
-**Body**
-
-``` json
-{
-  "clientId": "cli_1",
-  "dueDate": "2026-02-15",
-  "items": [{ "description": "Consultoria", "amountCents": 150000 }],
-  "notes": "Obrigado! Pagamento via Pix."
-}
-```
-
-**201**
-
-``` json
-{ "id": "inv_1", "shareLink": "https://app/.../pay/inv_1?token=..." }
-```
-
-### GET `/invoices/{id}`
-
-Inclui itens e pagamentos.
-
-### POST `/invoices/{id}/payments`
-
-Registra pagamento manual (MVP) e opcionalmente cria transação.
-
-**Body**
-
-``` json
-{
-  "paymentDate": "2026-02-14",
-  "amountCents": 150000,
-  "method": "PIX",
-  "createTransaction": true,
-  "accountId": "acc_1",
-  "categoryId": "cat_1"
-}
-```
-
-**201**
-
-``` json
-{ "paymentId": "pay_1", "invoiceStatus": "PAID", "transactionId": "txn_3" }
-```
-
-### PATCH `/invoices/{id}`
-
-### DELETE `/invoices/{id}` (**204**)
+GET `/tax-rule` PUT `/tax-rule` GET `/tax-reserve/summary` POST
+`/tax-reserve/payments`
 
 ------------------------------------------------------------------------
 
-## 11) Schedule (A pagar / A receber)
+## Reporting
 
-### GET `/schedule?from=YYYY-MM-DD&to=YYYY-MM-DD&kind=RECEIVABLE|PAYABLE|ALL`
-
-Regras: - `RECEIVABLE`: invoices `OPEN/OVERDUE` + transactions
-`INCOME PENDING` - `PAYABLE`: transactions `EXPENSE PENDING`
-
-**200**
-
-``` json
-{
-  "from": "2026-02-01",
-  "to": "2026-02-28",
-  "items": [
-    { "date": "2026-02-15", "kind": "RECEIVABLE", "source": "INVOICE", "sourceId": "inv_1", "title": "Empresa X", "amountCents": 150000, "status": "OPEN" },
-    { "date": "2026-02-20", "kind": "PAYABLE", "source": "TRANSACTION", "sourceId": "txn_10", "title": "Aluguel", "amountCents": 250000, "status": "PENDING" }
-  ]
-}
-```
-
-------------------------------------------------------------------------
-
-## 12) Tax (Reserva de impostos)
-
-### GET `/tax-rule`
-
-**200**
-
-``` json
-{ "percentage": 0.06, "autoReserve": true }
-```
-
-### PUT `/tax-rule`
-
-**Body**
-
-``` json
-{ "percentage": 0.06, "autoReserve": true }
-```
-
-### GET `/tax-reserve/summary?from=...&to=...`
-
-**200**
-
-``` json
-{ "reservedCents": 12000, "recommendedCents": 15000, "paidTaxesCents": 0 }
-```
-
-### POST `/tax-reserve/payments`
-
-Registrar pagamento de imposto (opcional: cria despesa).
-
-**Body**
-
-``` json
-{
-  "paymentDate": "2026-02-20",
-  "amountCents": 12000,
-  "method": "BANK_TRANSFER",
-  "createExpenseTransaction": true,
-  "accountId": "acc_1",
-  "categoryId": "cat_tax"
-}
-```
-
-**201**
-
-``` json
-{ "id": "taxpay_1", "expenseTransactionId": "txn_99" }
-```
-
-------------------------------------------------------------------------
-
-## 13) Reporting (Dashboard e Relatórios)
-
-### GET `/dashboard/summary?month=YYYY-MM`
-
-Resumo do mês (padrão caixa).
-
-**200**
-
-``` json
-{
-  "month": "2026-02",
-  "incomePaidCents": 250000,
-  "expensePaidCents": 90000,
-  "profitCents": 160000,
-  "receivableOpenCents": 50000,
-  "payablePendingCents": 20000,
-  "taxReservedCents": 15000
-}
-```
-
-### GET `/reports/by-category?from=...&to=...&type=EXPENSE&mode=CASH|COMPETENCE`
-
-**200**
-
-``` json
-{
-  "data": [
-    { "categoryId": "cat_2", "categoryName": "Software", "totalCents": 3990 }
-  ]
-}
-```
-
-### GET `/reports/by-client?from=...&to=...&mode=CASH|COMPETENCE`
-
-### GET `/reports/monthly-trend?months=12&mode=CASH|COMPETENCE`
+GET `/dashboard/summary` GET `/reports/by-category` GET
+`/reports/by-client` GET `/reports/monthly-trend`
 
 ------------------------------------------------------------------------
